@@ -41,7 +41,8 @@ def make():
         check_android_ndk_macos_arm(toolchain + "/prebuilt")
 
   boost.make()
-  cef.make()
+  if "1" != base.get_env("OO_BUILD_CORE_ONLY"):
+    cef.make()
   icu.make()
   openssl.make()
   v8.make()
@@ -52,7 +53,8 @@ def make():
   harfbuzz.make()
   glew.make()
   hyphen.make()
-  googletest.make()
+  if not config.check_option("config", "no_tests"):
+    googletest.make()
   oo_brotli.make()
   heif.make()
 

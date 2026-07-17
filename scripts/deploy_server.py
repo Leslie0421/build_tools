@@ -140,9 +140,13 @@ def make():
     else:
       base.generate_sdkjs_plugin_list(js_dir + "/sdkjs-plugins/plugin-list-default.json")
     base.create_dir(js_dir + "/sdkjs-plugins/v1")
-    base.download("https://onlyoffice.github.io/sdkjs-plugins/v1/plugins.js", js_dir + "/sdkjs-plugins/v1/plugins.js")
-    base.download("https://onlyoffice.github.io/sdkjs-plugins/v1/plugins-ui.js", js_dir + "/sdkjs-plugins/v1/plugins-ui.js")
-    base.download("https://onlyoffice.github.io/sdkjs-plugins/v1/plugins.css", js_dir + "/sdkjs-plugins/v1/plugins.css")
+    plugins_v1_source = git_dir + "/onlyoffice.github.io/sdkjs-plugins/v1"
+    plugins_v1_url = base.get_env("OO_SDKJS_PLUGINS_V1_URL") or "https://onlyoffice.github.io/sdkjs-plugins/v1"
+    for plugin_file in ["plugins.js", "plugins-ui.js", "plugins.css"]:
+      if base.is_file(plugins_v1_source + "/" + plugin_file):
+        base.copy_file(plugins_v1_source + "/" + plugin_file, js_dir + "/sdkjs-plugins/v1/" + plugin_file)
+      else:
+        base.download(plugins_v1_url.rstrip("/") + "/" + plugin_file, js_dir + "/sdkjs-plugins/v1/" + plugin_file)
     base.support_old_versions_plugins(js_dir + "/sdkjs-plugins")
 
     # tools

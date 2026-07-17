@@ -7,8 +7,14 @@ import os
 import subprocess
 
 def install_deps():
-  if base.is_file("./packages_complete"):
+  core_only = "1" == os.environ.get("OO_BUILD_CORE_ONLY", "0")
+  packages_marker = "./packages_core_complete" if core_only else "./packages_complete"
+  if base.is_file(packages_marker) or base.is_file("./packages_complete"):
     return
+
+  # Keep repository selection under the caller's control (important for mirrors),
+  # but make sure package indexes are current before installing dependencies.
+  base.cmd("sudo", ["apt-get", "update"])
 
   # dependencies
   packages = ["apt-transport-https", 
@@ -19,11 +25,12 @@ def install_deps():
               "perl",
               "curl",
               "git",
-              "glib-2.0-dev",
+              "libglib2.0-dev",
               "libglu1-mesa-dev",
               "libgtk-3-dev",
               "libpulse-dev",
               "libtool",
+              "ninja-build",
               "p7zip-full",
               "subversion",
               "gzip",
@@ -50,6 +57,10 @@ def install_deps():
   for package in packages:
     base.cmd("sudo", ["apt-get", "install", "-y", package], True)
 
+  if core_only:
+    base.writeFile(packages_marker, "complete")
+    return
+
   # nodejs
   base.cmd("sudo", ["apt-get", "install", "-y", "nodejs"])
   nodejs_cur = 0
@@ -68,8 +79,10 @@ def install_deps():
   else:
     print("OK")
     base.cmd("sudo", ["apt-get", "-y", "install", "npm", "yarn"], True)
-  base.cmd("sudo", ["npm", "install", "-g", "grunt-cli"])
-  base.cmd("sudo", ["npm", "install", "-g", "@yao-pkg/pkg@6.11.0"])
+  npm_registry = os.environ.get("OO_NPM_REGISTRY", os.environ.get("NPM_CONFIG_REGISTRY", ""))
+  npm_registry_args = ["--registry", npm_registry] if npm_registry else []
+  base.cmd("sudo", ["npm", "install", "-g", "grunt-cli"] + npm_registry_args)
+  base.cmd("sudo", ["npm", "install", "-g", "@yao-pkg/pkg@6.11.0"] + npm_registry_args)
 
   # java
   java_error = base.cmd("sudo", ["apt-get", "-y", "install", "openjdk-11-jdk"], True)
@@ -81,7 +94,7 @@ def install_deps():
     base.cmd("sudo", ["update-alternatives", "--config", "java"])
     base.cmd("sudo", ["update-alternatives", "--config", "javac"])
 
-  base.writeFile("./packages_complete", "complete")
+  base.writeFile(packages_marker, "complete")
   return
 
 if __name__ == "__main__":

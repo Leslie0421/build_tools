@@ -65,14 +65,22 @@ def is_ubuntu_24_or_higher():
   return False
 
 def fix_ubuntu24():
-  #if not is_ubuntu_24_or_higher():
-  #  return
+  # The bundled LLVM/libstdc++ workaround is only needed on Ubuntu 24+.
+  # Older supported build hosts (for example Ubuntu 18.04) use a different
+  # V8 toolchain layout and do not have third_party/llvm-build here.
+  if not is_ubuntu_24_or_higher():
+    return
 
   if "" == config.option("sysroot"):
     return
 
+  llvm_lib_dir = "third_party/llvm-build/Release+Asserts/lib"
+  if not base.is_dir(llvm_lib_dir):
+    print("[v8] skip Ubuntu 24 LLVM library fix; directory not found: " + llvm_lib_dir)
+    return
+
   old_cur = os.getcwd()
-  os.chdir("third_party/llvm-build/Release+Asserts/lib")
+  os.chdir(llvm_lib_dir)
   base.cmd("mv", ["libstdc++.so.6", "libstdc++.so.6.old"])
   base.cmd("ln", ["-s", "/usr/lib/x86_64-linux-gnu/libstdc++.so.6", "libstdc++.so.6"])
   os.chdir(old_cur)
@@ -110,8 +118,10 @@ def make_args(args, platform, is_64=True, is_debug=False):
     if "" != config.option("sysroot"):
       args_copy.append("use_sysroot=true")
       args_copy.append("is_clang=false")
-      if is_ubuntu_24_or_higher():
-        args_copy.append("use_gold=false")
+      # The downloaded sysroot linker scripts use GNU ld.bfd's
+      # sysroot-relative "=/..." syntax, which the bundled old ld.gold does
+      # not parse. Use ld.bfd on every host when this sysroot is active.
+      args_copy.append("use_gold=false")
       args_copy.append("sysroot=\\\"" + config.option("sysroot_linux_64") + "\\\"")
       args_copy.append("target_sysroot=\\\"" + config.option("sysroot_linux_64") + "\\\"")
     else:
@@ -124,8 +134,7 @@ def make_args(args, platform, is_64=True, is_debug=False):
   if platform == "linux_arm64":
     if "" != config.option("sysroot"):
       args_copy.append("use_sysroot=true")
-      if is_ubuntu_24_or_higher():
-        args_copy.append("use_gold=false")
+      args_copy.append("use_gold=false")
       #args_copy.append("sysroot=\\\"" + config.option("sysroot_linux_64") + "\\\"")
       args_copy.append("target_sysroot=\\\"" + config.option("sysroot_linux_arm64") + "\\\"")
     else:
@@ -146,6 +155,15 @@ def make_args(args, platform, is_64=True, is_debug=False):
     args_copy.append("use_custom_libcxx=false")
 
   return "--args=\"" + " ".join(args_copy) + "\""
+
+def ninja_linux_command():
+  # depot_tools is prepended to PATH and its current ninja wrapper requires
+  # Python 3.9+, while this V8 checkout bootstraps Python 3.8. Use the Ninja
+  # binary supplied by Ubuntu's ninja-build package directly.
+  system_ninja = "/usr/bin/ninja"
+  if not base.is_file(system_ninja):
+    sys.exit("System Ninja not found at " + system_ninja + ". Install the ninja-build package.")
+  return system_ninja
 
 def ninja_windows_make(args, is_64=True, is_debug=False, is_arm=False):
   directory_out = "out.gn/"
@@ -294,16 +312,16 @@ def make():
       base.cmd2("gn", ["gen", "out.gn/linux_64", make_args(gn_args, "linux")], False)
       os.environ["PKG_CONFIG_PATH"] = pkg_old
 
-      base.cmd2("ninja", ["-C", "out.gn/linux_64"], False)
+      base.cmd2(ninja_linux_command(), ["-C", "out.gn/linux_64"], False)
       base.restore_sysroot_env()
     else:
       base.cmd2("gn", ["gen", "out.gn/linux_64", make_args(gn_args, "linux")], False)
-      base.cmd2("ninja", ["-C", "out.gn/linux_64"], False)
+      base.cmd2(ninja_linux_command(), ["-C", "out.gn/linux_64"], False)
 
 
   if config.check_option("platform", "linux_32"):
     base.cmd2("gn", ["gen", "out.gn/linux_32", make_args(gn_args, "linux", False)])
-    base.cmd("ninja", ["-C", "out.gn/linux_32"])
+    base.cmd(ninja_linux_command(), ["-C", "out.gn/linux_32"])
 
   if config.check_option("platform", "linux_arm64"):
     base.cmd("build/linux/sysroot_scripts/install-sysroot.py", ["--arch=arm64"], False)
@@ -314,7 +332,7 @@ def make():
     base.cmd2("gn", ["gen", "out.gn/linux_arm64", make_args(gn_args, "linux_arm64", False)])
     os.environ["PKG_CONFIG_PATH"] = pkg_old
 
-    base.cmd("ninja", ["-C", "out.gn/linux_arm64"])
+    base.cmd(ninja_linux_command(), ["-C", "out.gn/linux_arm64"])
 
   if config.check_option("platform", "mac_64"):
     base.cmd2("gn", ["gen", "out.gn/mac_64", make_args(gn_args, "mac")])

@@ -6,7 +6,8 @@ sys.path.append('../../../scripts')
 
 import base
 
-URL = "https://github.com/ONLYOFFICE-data/build_tools_data/raw/refs/heads/master/sysroot/"
+DATA_URL = os.environ.get("OO_BUILD_TOOLS_DATA_URL", "https://github.com/ONLYOFFICE-data/build_tools_data/raw/refs/heads/master")
+URL = DATA_URL.rstrip("/") + "/sysroot/"
 
 SYSROOTS = {
   "amd64": "ubuntu16-amd64-sysroot.tar.gz",

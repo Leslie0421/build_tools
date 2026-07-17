@@ -465,11 +465,11 @@ def create_qemu_wrapper(binary_path, platform):
   if os.path.exists(binary_path):
     os.rename(binary_path, binary_bin)
 
-  wrapper_content = f'''#!/bin/bash
+  wrapper_content = '''#!/bin/bash
 DIR="$(cd "$(dirname "${{BASH_SOURCE[0]}}")" && pwd)"
 export QEMU_LD_PREFIX={sysroot}
 exec qemu-aarch64 -L {sysroot} "$DIR/{binary_name}.bin" "$@"
-'''
+'''.format(sysroot=sysroot, binary_name=binary_name)
 
   with open(binary_path, 'w') as f:
     f.write(wrapper_content)
@@ -579,7 +579,7 @@ def git_get_base_url():
       colon_pos = origin.find(":", at_pos)
       if at_pos != -1 and colon_pos != -1:
         host = origin[at_pos+1:colon_pos]
-        return f"https://{host}/"
+        return "https://" + host + "/"
 
   # Fallback to GitHub
   return "https://github.com/"
@@ -624,6 +624,10 @@ def git_update(repo, is_no_errors=False, is_current_dir=False, git_owner=""):
     retCheckout = cmd("git", ["checkout", "-f", config.option("branch")], True)
     if (retCheckout != 0):
       print("branch does not exist...")
+      if "1" == get_env("OO_BUILD_CORE_ONLY"):
+        os.chdir(old_cur)
+        print_error("Core-only build stopped: target branch does not exist: " + config.option("branch"))
+        sys.exit(2)
       print("switching to master...")
       cmd("git", ["checkout", "-f", "master"])
     cmd("git", ["submodule", "update", "--init", "--recursive"], True)
@@ -634,6 +638,9 @@ def git_update(repo, is_no_errors=False, is_current_dir=False, git_owner=""):
   return
 
 def get_repositories():
+  if "1" == get_env("OO_BUILD_CORE_ONLY"):
+    return {"core": [False, False]}
+
   result = {}
   result["core"] = [False, False]
   result["sdkjs"] = [False, False]
@@ -1152,7 +1159,7 @@ def for_each_framework(path, platform, callbacks, max_depth=512):
   return
 
 def correct_bundle_identifier(bundle_identifier):
-  return re.sub("[^a-zA-Z0-9\.\-]", "-", bundle_identifier)
+  return re.sub(r"[^a-zA-Z0-9.-]", "-", bundle_identifier)
 
 def get_sdkjs_addons():
   result = {}
@@ -1590,9 +1597,13 @@ def copy_sdkjs_plugins_server(dst_dir, is_name_as_guid=False, is_desktop_local=F
 def support_old_versions_plugins(out_dir):
   if is_file(out_dir + "/pluginBase.js"):
     return
-  download("https://onlyoffice.github.io/sdkjs-plugins/v1/plugins.js", out_dir + "/plugins.js")
-  download("https://onlyoffice.github.io/sdkjs-plugins/v1/plugins-ui.js", out_dir + "/plugins-ui.js")
-  download("https://onlyoffice.github.io/sdkjs-plugins/v1/plugins.css", out_dir + "/plugins.css")
+  plugins_v1_url = get_env("OO_SDKJS_PLUGINS_V1_URL") or "https://onlyoffice.github.io/sdkjs-plugins/v1"
+  for plugin_file in ["plugins.js", "plugins-ui.js", "plugins.css"]:
+    bundled_file = out_dir + "/v1/" + plugin_file
+    if is_file(bundled_file):
+      copy_file(bundled_file, out_dir + "/" + plugin_file)
+    else:
+      download(plugins_v1_url.rstrip("/") + "/" + plugin_file, out_dir + "/" + plugin_file)
   content_plugin_base = ""
   with open(get_path(out_dir + "/plugins.js"), "r") as file:
     content_plugin_base += file.read()
@@ -1650,7 +1661,7 @@ def find_xcode_toolchain(sdk_name):
 def find_mac_sdk_version():
   sdk_dir = run_command("xcode-select -print-path")['stdout']
   sdk_dir = os.path.join(sdk_dir, "Platforms/MacOSX.platform/Developer/SDKs")
-  sdks = [re.findall('^MacOSX(1\d\.\d+)\.sdk$', s) for s in os.listdir(sdk_dir)]
+  sdks = [re.findall(r'^MacOSX(1\d\.\d+)\.sdk$', s) for s in os.listdir(sdk_dir)]
   sdks = [s[0] for s in sdks if s]
   return sdks[0]
 
@@ -1851,7 +1862,7 @@ def change_elf_rpath(path, origin):
   if (-1 != old_path.find(origin)):
     return
   new_path = old_path
-  new_path = new_path.replace("$ORIGIN", "\$ORIGIN")
+  new_path = new_path.replace("$ORIGIN", r"\$ORIGIN")
   if ("" != new_path):
     new_path += ":"
   new_path += origin
@@ -2072,7 +2083,7 @@ def create_artifacts_qemu_win_arm():
   qemu_dir = os.path.abspath(config.option("qemu-win-arm64-dir"))
 
   os.chdir(qemu_dir)
-  start_qemu_bat_path = f"start.bat"
+  start_qemu_bat_path = "start.bat"
   cmd(start_qemu_bat_path, [])
   os.chdir(old_curr_dir)
 

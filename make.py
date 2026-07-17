@@ -95,6 +95,12 @@ if config.check_option("module", "desktop"):
 # build
 build_sln.make()
 
+# A converter-only build stops after linking Core. This intentionally skips
+# sdkjs/web-apps, Node services, deployment archives, dictionaries and fonts.
+if ("1" == base.get_env("OO_BUILD_CORE_ONLY")):
+  print("Core-only build complete: " + base_dir + "/../core/build/bin/" + config.option("platform") + "/x2t")
+  exit(0)
+
 # js
 build_js.make()
 

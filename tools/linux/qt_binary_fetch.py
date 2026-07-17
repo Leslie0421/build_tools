@@ -6,7 +6,8 @@ sys.path.append('../../scripts')
 
 import base
 
-URL = "https://github.com/ONLYOFFICE-data/build_tools_data/raw/refs/heads/master/qt/"
+DATA_URL = os.environ.get("OO_BUILD_TOOLS_DATA_URL", "https://github.com/ONLYOFFICE-data/build_tools_data/raw/refs/heads/master")
+URL = DATA_URL.rstrip("/") + "/qt/"
 
 SYSROOTS = {
   "amd64": "qt_binary_5.9.9_gcc_64.7z",
@@ -46,7 +47,8 @@ def main():
     targets.append("amd64")
     targets.append("arm64")
   elif ("arm64" == target) and not base.is_os_arm():
-    targets.append("amd64")
+    if not base.is_dir("./qt_build/Qt-5.9.9/gcc_64"):
+      targets.append("amd64")
     targets.append(target)
   else:
     targets.append(target)
